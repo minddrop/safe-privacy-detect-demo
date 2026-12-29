@@ -1,0 +1,55 @@
+{
+  "model": "LegacyTools/safe-privacy-detect-ja-70m",
+  "version": "0.2.0",
+  "source_sha256": "9cbeea16b23587b7a442c1a23808f07bf5eadd2bb4c73766f7b1b828b431aaf9",
+  "sha256": "79c98333ffe1cea93250c6c80bc0aeb4625c9c348b1d6a97dcbe4faff73f5191",
+  "bytes": 140697238,
+  "parts": [
+    {
+      "file": "weights-0.bin",
+      "bytes": 25165824
+    },
+    {
+      "file": "weights-1.bin",
+      "bytes": 25165824
+    },
+    {
+      "file": "weights-2.bin",
+      "bytes": 25165824
+    },
+    {
+      "file": "weights-3.bin",
+      "bytes": 25165824
+    },
+    {
+      "file": "weights-4.bin",
+      "bytes": 25165824
+    },
+    {
+      "file": "weights-5.bin",
+      "bytes": 14868118
+    }
+  ],
+  "tokenizer_bytes": 3445928,
+  "targets": [
+    "name",
+    "health",
+    "crime",
+    "honseki",
+    "union",
+    "belief"
+  ],
+  "labels": [
+    "DETECTED",
+    "NOT_DETECTED",
+    "ABSTAIN"
+  ],
+  "temperature": {
+    "name": 2.744,
+    "health": 2.8828,
+    "crime": 2.9548,
+    "honseki": 3.4263,
+    "union": 2.9915,
+    "belief": 3.1043
+  }
+}
