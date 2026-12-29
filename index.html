@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>この文の、どこに人がいるか</title>
+<meta name="description" content="日本語の文に、氏名・健康・犯罪歴・本籍・労働組合・信条が書かれているかを読む分類モデル safe-privacy-detect-ja-70m のデモ。判定はすべて端末の中で行います。">
+<meta name="theme-color" content="#9eb2ac">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23dfe0d0' d='M0 0h32v16H0z'/%3E%3Cpath fill='%23142a2a' d='M0 16h32v16H0z'/%3E%3Ccircle cx='16' cy='10' r='4.5' fill='%23142a2a'/%3E%3Ccircle cx='16' cy='22' r='4.5' fill='%23ffccab'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/ZenKakuGothicNew-Black.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/ZenKakuGothicNew-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="src/main.js"></script>
+</head>
+<body>
+<main>
+  <section id="surface" aria-labelledby="title">
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <svg id="threads" aria-hidden="true"></svg>
+
+    <header>
+      <a class="model" href="https://huggingface.co/LegacyTools/safe-privacy-detect-ja-70m">safe-privacy-detect-ja-70m</a>
+      <nav aria-label="頁の中">
+        <a href="#reading">読み方</a>
+        <a href="#rules">判断の癖</a>
+        <a href="#limits">限界</a>
+      </nav>
+    </header>
+
+    <div class="air">
+      <div class="intro">
+        <h1 id="title">この文の、どこに人がいるか</h1>
+        <p>日本語の文を一度だけ読み、六つのことが書かれているかを答えるモデルです。下の文を、書きかえてみてください。書いた文は、この端末から出ません。</p>
+      </div>
+      <div class="tools">
+        <div class="switch" role="group" aria-label="文の扱い方">
+          <button id="mode-write" type="button" aria-pressed="true">書く</button>
+          <button id="mode-hide" type="button" aria-pressed="false">隠す</button>
+        </div>
+        <div class="samples" id="samples" role="group" aria-label="見本の文"></div>
+      </div>
+      <div class="message" id="message">
+        <p id="mirror" aria-hidden="true"></p>
+        <textarea id="text" aria-label="読ませる文" maxlength="400" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="ここに、日本語で一文。"></textarea>
+      </div>
+    </div>
+
+    <div class="water">
+      <div class="depth" id="depth" role="group" aria-label="六つの対象"></div>
+      <div class="report">
+        <p class="finding" id="finding" role="status"></p>
+        <p class="because" id="because"></p>
+        <div class="actions">
+          <button class="act" id="hide-evidence" type="button">この言葉を隠して読み直す</button>
+          <button class="act quiet" id="restore" type="button" hidden>すべて戻す</button>
+          <fieldset id="manner">
+            <legend>隠し方</legend>
+            <label><input type="radio" name="manner" value="redact" checked>伏せ字にする</label>
+            <label><input type="radio" name="manner" value="remove">取りのぞく</label>
+          </fieldset>
+        </div>
+        <p class="given" id="given" hidden></p>
+        <div class="engine" id="engine">
+          <p id="engine-text">見本の判定は計算済みです。自分の文を書くと、モデル（159 MB）をこの端末に読み込みます。</p>
+          <progress id="engine-bar" max="1" value="0" hidden></progress>
+          <button class="act quiet" id="load" type="button">先に読み込んでおく</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="reading" class="band">
+    <div class="text">
+      <h2><span>モデルが受け取るのは、</span><span>番号だけ</span></h2>
+      <p>文は、語彙にある断片に切られて、番号の列になります。語彙は102,400。モデルはこの列を13の層に一度だけ通し、18の数を返します。六つの対象に、三つずつ。</p>
+      <p>対象ごとに、いちばん大きいものが判定です。文章は作りません。名前から国籍を、通院先から病名を推しはかることもしません。</p>
+    </div>
+    <div class="figure">
+      <ol class="tokens" id="tokens" aria-label="断片と番号"></ol>
+      <div class="scroll">
+        <table id="matrix">
+          <thead><tr><th scope="col">対象</th><th scope="col">明記あり</th><th scope="col">明記なし</th><th scope="col">保留</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="support" class="band">
+    <div class="text">
+      <h2><span>どの言葉が、</span><span>判定を支えているか</span></h2>
+      <p>モデルは、該当する場所を返しません。そこでこの頁は、言葉を一つずつ外しては読み直しています。</p>
+      <p>外したときに判定が弱まるほど、言葉は深く沈みます。線を越えた言葉がなくなると、判定そのものが変わります。一つで変わらなければ、外したまま次の一つを探します。</p>
+    </div>
+    <div class="figure">
+      <div class="hang-head"><p id="hang-title"></p><div class="switch dark" id="rounds" role="group" aria-label="何番目に外す言葉か"></div></div>
+      <div class="scroll" id="hang-scroll" tabindex="0" role="group" aria-label="言葉を外したときの判定の弱まり"><ol class="hang" id="hang"></ol></div>
+    </div>
+  </section>
+
+  <section id="rules" class="band">
+    <div class="wide">
+      <h2><span>書いたことになるもの、</span><span>ならないもの</span></h2>
+      <p>このモデルの線の引き方は、ふだんの感覚とも、法令の定義とも少し違います。文を選ぶと、水面に戻って読み直せます。</p>
+    </div>
+    <div class="pairs" id="pairs"></div>
+  </section>
+
+  <section id="limits" class="band">
+    <div class="text">
+      <h2>見えていない人がいる</h2>
+      <p>評価用の1,800文で、書かれているのに「明記なし」と答えた割合です。目標は5%以下。労働組合だけが、159文中8文でわずかに届きませんでした。</p>
+      <p>たとえば次の文では、健康のことを見落とします。</p>
+      <div id="miss"></div>
+    </div>
+    <div class="figure">
+      <ul class="rates" id="rates" aria-label="対象ごとの見逃し率"></ul>
+      <p class="fine">モデルカードの評価（v0.2.0、2026年11月23日）より。評価は合成の文によるもので、実際に人が書いた文では確かめられていません。学習も評価も、日本の金融機関でのやり取りを想定しています。200文字を超える文での精度も分かっていません。</p>
+    </div>
+  </section>
+
+  <section id="care" class="band">
+    <div class="columns">
+      <div>
+        <h2>守るために使う</h2>
+        <p>研究・評価用のモデルで、本番での利用は想定されていません。作者は、次の使い方をしないよう求めています。</p>
+        <ul>
+          <li>機微な情報を、探し出して集めること</li>
+          <li>採用、与信、保険などで、人を選り分けること</li>
+          <li>従業員や顧客を、知らせずに調べること</li>
+          <li>「見つからない」を、安全の保証とみなすこと</li>
+        </ul>
+      </div>
+      <div>
+        <h2>この頁での文の扱い</h2>
+        <p>判定は、すべてこの端末の中で行います。書いた文を送る先はなく、保存もしません。書体も部品も同じ場所から読み込み、外のサイトとは通信しません。モデルは次に開くときのために端末に残ります。<button class="inline" id="forget" type="button">モデルを端末から消す</button></p>
+        <p>重みは、公開版を16ビットで格納しなおしたものです。計算は32ビットのままで、523の文で比べて判定の違いはありませんでした。</p>
+      </div>
+    </div>
+    <footer>
+      <p>モデル：<a href="https://huggingface.co/LegacyTools/safe-privacy-detect-ja-70m">LegacyTools/safe-privacy-detect-ja-70m</a> v0.2.0（MIT、© 2026 Kenya Wada）　土台：<a href="https://huggingface.co/sbintuitions/modernbert-ja-70m">sbintuitions/modernbert-ja-70m</a>（MIT）　作者の頁：<a href="https://legacy-tools.dev/labs/">legacy-tools.dev</a></p>
+      <p>見本に出てくる人名・地名は架空です。書体は Zen Kaku Gothic New（OFL）。</p>
+    </footer>
+  </section>
+</main>
+<noscript><p class="noscript">この頁は、端末の中でモデルを動かすために JavaScript を使います。</p></noscript>
+</body>
+</html>
